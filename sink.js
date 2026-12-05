@@ -18,6 +18,7 @@
   const ld = new Float32Array(COLS), rd = new Float32Array(COLS);
   let W = 0, H = 0, dpr = 1, fsz = 160, things = [], sprites = {}, weeds = [], rocks = [], fish = [], bubs = [], crab, drag = null, down = null;
   let acc = 0, last = 0, t = 0, px = null, py = null, ready = false;
+  const sky = {}, pm = { x: 0, y: 0, tx: 0, ty: 0 }; // night sky + pointer parallax
   let tilt = 0, tt = 0, tiltOn = false;
   let ac = null, nb = null, master = null, muted = true, lastSnd = 0;
 
@@ -131,7 +132,7 @@
     if (st && st.length === things.length) things.forEach((b, i) => { Body.setPosition(b, st[i].p); Body.setAngle(b, st[i].a); Body.setVelocity(b, st[i].v); Body.setAngularVelocity(b, st[i].w); });
     Composite.add(engine.world, things);
     if (!keep || !weeds.length) {
-      hgt.fill(0); vel.fill(0);
+      hgt.fill(0); vel.fill(0); buildSky();
       const nw = Math.max(8, (W / 80) | 0);
       weeds = Array.from({ length: nw }, (_, i) => ({ x: ((i + 0.5) / nw) * W + rnd(-25, 25), h: rnd(0.35, 0.9), s: rnd(0, 6), hue: rnd(110, 140), l: rnd(28, 42) }));
       rocks = Array.from({ length: 7 }, () => ({ x: rnd(0.05, 0.95) * W, w: rnd(60, 150), h: rnd(26, 62), l: rnd(14, 26) }));
@@ -260,9 +261,80 @@
     ctx.restore();
   }
 
+  // ---- night sky: a shaded 3D moon, twinkling stars and soft clouds lit from the moon ----
+  function layer(w, h) { const c = document.createElement("canvas"), x = c.getContext("2d"); c.width = w * dpr; c.height = h * dpr; x.scale(dpr, dpr); return { c, x }; }
+  function cloudSprite(w, h) {
+    const pad = 30, L = layer(w + pad * 2, h + pad * 2), x = L.x, n = 8;
+    const puffs = Array.from({ length: n }, (_, i) => { const k = Math.sin((Math.PI * i) / (n - 1)); return { px: pad + w * (0.1 + 0.8 * i / (n - 1)), py: pad + h * (0.68 - 0.32 * k) + rnd(-4, 4), pr: h * (0.28 + 0.26 * k) * rnd(0.85, 1.1) }; });
+    puffs.forEach((p) => { // dark underside first
+      const g = x.createRadialGradient(p.px, p.py + p.pr * 0.35, 0, p.px, p.py + p.pr * 0.35, p.pr * 1.1);
+      g.addColorStop(0, "rgba(40,50,105,.35)"); g.addColorStop(1, "rgba(40,50,105,0)"); x.fillStyle = g; x.fillRect(p.px - p.pr * 1.2, p.py - p.pr, p.pr * 2.4, p.pr * 2.6);
+    });
+    puffs.forEach((p) => { // moonlit top, the light comes from the upper right
+      const g = x.createRadialGradient(p.px + p.pr * 0.3, p.py - p.pr * 0.35, p.pr * 0.05, p.px, p.py, p.pr);
+      g.addColorStop(0, "rgba(232,238,255,.62)"); g.addColorStop(0.55, "rgba(150,165,225,.34)"); g.addColorStop(1, "rgba(80,95,160,0)");
+      x.fillStyle = g; x.beginPath(); x.arc(p.px, p.py, p.pr, 0, 7); x.fill();
+    });
+    return { c: L.c, w: w + pad * 2, h: h + pad * 2 };
+  }
+  function buildSky() {
+    const R = Math.max(46, Math.min(84, W * 0.055)); sky.R = R; sky.mx = W * 0.82; sky.my = Math.max(R + 26, H * 0.2);
+    const G = R * 3.4, box = Math.ceil(G * 2), L = layer(box, box), x = L.x, cx = box / 2, cy = box / 2;
+    let g = x.createRadialGradient(cx, cy, R * 0.8, cx, cy, G); // soft halo
+    g.addColorStop(0, "rgba(190,205,255,.30)"); g.addColorStop(0.35, "rgba(140,160,255,.11)"); g.addColorStop(1, "rgba(140,160,255,0)"); x.fillStyle = g; x.fillRect(0, 0, box, box);
+    x.save(); x.beginPath(); x.arc(cx, cy, R, 0, 7); x.clip();
+    g = x.createRadialGradient(cx - R * 0.35, cy - R * 0.35, R * 0.1, cx, cy, R * 1.05); // sphere shading
+    g.addColorStop(0, "#fffdf2"); g.addColorStop(0.55, "#e8eaf4"); g.addColorStop(0.85, "#b2bbd8"); g.addColorStop(1, "#7885ae"); x.fillStyle = g; x.fillRect(cx - R, cy - R, R * 2, R * 2);
+    [[-0.3, -0.1, 0.3, 0.16], [0.25, 0.2, 0.26, 0.14], [0.05, -0.45, 0.18, 0.1], [-0.35, 0.35, 0.2, 0.12], [0.4, -0.25, 0.14, 0.1], [-0.05, 0.1, 0.12, 0.09]].forEach((m) => { // maria and craters
+      const gg = x.createRadialGradient(cx + m[0] * R, cy + m[1] * R, 0, cx + m[0] * R, cy + m[1] * R, m[2] * R);
+      gg.addColorStop(0, "rgba(95,105,150," + m[3] * 1.8 + ")"); gg.addColorStop(1, "rgba(95,105,150,0)"); x.fillStyle = gg; x.fillRect(cx - R, cy - R, R * 2, R * 2);
+    });
+    g = x.createRadialGradient(cx - R * 0.4, cy - R * 0.4, R * 0.6, cx - R * 0.4, cy - R * 0.4, R * 1.6); // night side gives it volume
+    g.addColorStop(0, "rgba(20,28,70,0)"); g.addColorStop(1, "rgba(20,28,70,.55)"); x.fillStyle = g; x.fillRect(cx - R, cy - R, R * 2, R * 2);
+    x.restore(); x.strokeStyle = "rgba(235,240,255,.45)"; x.lineWidth = 1.5; x.beginPath(); x.arc(cx, cy, R - 0.75, 0, 7); x.stroke();
+    sky.moon = { c: L.c, box };
+    sky.stars = [];
+    for (let i = 0, n = Math.round((W * H) / 5200); i < n; i++) {
+      const s = { x: rnd(0, W), y: rnd(0, H * 0.8), r: rnd(0.4, 1.5), ph: rnd(0, 6.3), sp: rnd(0.6, 2.2), d: rnd(0.2, 1), cross: Math.random() < 0.08, col: Math.random() < 0.2 ? "255,228,176" : "222,232,255" };
+      if (Math.hypot(s.x - sky.mx, s.y - sky.my) > R * 1.5) sky.stars.push(s);
+    }
+    sky.clouds = Array.from({ length: 6 }, (_, i) => { const w = rnd(220, 420), h = rnd(80, 140), z = i < 3 ? rnd(0.2, 0.5) : rnd(0.6, 1); // first three sit behind the moon, the rest pass in front
+      return { s: cloudSprite(w, h), x: rnd(-w, W), y: rnd(0.04, 0.34) * H, v: rnd(2, 6) * (0.6 + z), a: i < 3 ? rnd(0.45, 0.7) : rnd(0.3, 0.5), z }; });
+    sky.shoot = null; sky.next = 4;
+  }
+  function drawSky(dt, bl) {
+    pm.x += (pm.tx - pm.x) * 0.05; pm.y += (pm.ty - pm.y) * 0.05;
+    const hg = ctx.createLinearGradient(0, 0, 0, bl); hg.addColorStop(0, "rgba(20,30,80,0)"); hg.addColorStop(1, "rgba(70,100,185,.24)"); // glow near the horizon
+    ctx.fillStyle = hg; ctx.fillRect(0, 0, W, bl);
+    for (const s of sky.stars) {
+      if (s.y > bl - 6) continue;
+      const a = calm ? 0.75 : 0.4 + 0.55 * Math.abs(Math.sin(t * s.sp + s.ph)), x = s.x + pm.x * s.d * 14, y = s.y + pm.y * s.d * 8;
+      ctx.fillStyle = "rgba(" + s.col + "," + a.toFixed(2) + ")"; ctx.beginPath(); ctx.arc(x, y, s.r, 0, 7); ctx.fill();
+      if (s.cross) { ctx.strokeStyle = "rgba(" + s.col + "," + (a * 0.6).toFixed(2) + ")"; ctx.lineWidth = 0.8; ctx.beginPath(); ctx.moveTo(x - s.r * 5, y); ctx.lineTo(x + s.r * 5, y); ctx.moveTo(x, y - s.r * 5); ctx.lineTo(x, y + s.r * 5); ctx.stroke(); }
+    }
+    if (!calm) { // now and then a shooting star
+      if (!sky.shoot && t > sky.next) { sky.shoot = { x: rnd(0.1, 0.6) * W, y: rnd(0.05, 0.25) * H, vx: rnd(520, 720), vy: rnd(180, 260), life: 0 }; }
+      const sh = sky.shoot;
+      if (sh) {
+        sh.life += dt / 1000; sh.x += (sh.vx * dt) / 1000; sh.y += (sh.vy * dt) / 1000;
+        const k = Math.max(0, 1 - sh.life / 0.9), lg = ctx.createLinearGradient(sh.x, sh.y, sh.x - sh.vx * 0.2, sh.y - sh.vy * 0.2);
+        lg.addColorStop(0, "rgba(255,255,255," + k + ")"); lg.addColorStop(1, "rgba(255,255,255,0)");
+        ctx.strokeStyle = lg; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.moveTo(sh.x, sh.y); ctx.lineTo(sh.x - sh.vx * 0.2, sh.y - sh.vy * 0.2); ctx.stroke();
+        if (sh.life > 0.9) { sky.shoot = null; sky.next = t + rnd(8, 15); }
+      }
+    }
+    const mdraw = (c) => { ctx.globalAlpha = c.a; ctx.drawImage(c.s.c, c.x + pm.x * c.z * 26, c.y + pm.y * c.z * 10, c.s.w, c.s.h); ctx.globalAlpha = 1; };
+    sky.clouds.forEach((c) => { if (!calm) { c.x += (c.v * dt) / 1000; if (c.x > W + 20) c.x = -c.s.w; } });
+    sky.clouds.filter((c) => c.z < 0.55).forEach(mdraw); // back clouds
+    const m = sky.moon, pulse = calm ? 1 : 0.94 + 0.06 * Math.sin(t * 0.8);
+    ctx.globalAlpha = pulse; ctx.drawImage(m.c, sky.mx + pm.x * 10 - m.box / 2, sky.my + pm.y * 5 - m.box / 2, m.box, m.box); ctx.globalAlpha = 1;
+    sky.clouds.filter((c) => c.z >= 0.55).forEach(mdraw); // front clouds drift across the moon
+  }
+
   function draw(dt) {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
     const bl = base(), sh = sandH();
+    drawSky(dt, bl);
     const sg = ctx.createLinearGradient(0, H - sh, 0, H); sg.addColorStop(0, "#cdb98d"); sg.addColorStop(1, "#85734f"); // sand sits behind everything
     ctx.fillStyle = sg; ctx.fillRect(0, H - sh + 10, W, sh);
     rocks.forEach(rock); weeds.forEach(weed); drawCrab(dt); fish.forEach((f) => drawFish(f, dt));
@@ -292,6 +364,10 @@
       ctx.beginPath();
       for (let x = 0; x <= W; x += 24) { const y = bl + 40 + k * 55 + Math.sin(x * 0.012 + t * 0.9 + k * 2) * 10; x ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }
       ctx.strokeStyle = "rgba(200,245,255,.07)"; ctx.lineWidth = 3; ctx.stroke();
+    }
+    for (let i = 0; i < 14; i++) { // the moon's reflection shimmers on the surface
+      const y = bl + 8 + i * 15 + hgt[Math.round(((sky.mx) / W) * (COLS - 1))] * 0.3, w = (34 + i * 7) * (1 + (calm ? 0 : Math.sin(t * 2 + i) * 0.25));
+      ctx.fillStyle = "rgba(255,248,215," + (0.2 - i * 0.013).toFixed(3) + ")"; ctx.fillRect(sky.mx + pm.x * 10 - w / 2, y, w, 3);
     }
     ctx.globalCompositeOperation = "source-over";
     for (let i = bubs.length - 1; i >= 0; i--) {
@@ -335,6 +411,7 @@
     Composite.remove(engine.world, drag); drag = null; down = null; cv.style.cursor = "grab";
   };
   cv.addEventListener("pointerup", drop); cv.addEventListener("pointercancel", drop);
+  addEventListener("pointermove", (e) => { if (!calm) { pm.tx = (e.clientX / innerWidth - 0.5) * 2; pm.ty = (e.clientY / innerHeight - 0.5) * 2; } });
   addEventListener("pointermove", (e) => { if (tiltOn && !drag) tt = Math.max(-1, Math.min(1, (e.clientX / innerWidth - 0.5) * 2)); }); // tilt mode follows the pointer
 
   // ---- controls ----
