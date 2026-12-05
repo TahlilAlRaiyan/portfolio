@@ -363,7 +363,7 @@
   const aq = $("#aqua"), ax = aq.querySelector(".aq-x"), hd = aq.querySelector(".aq-h");
   const fold = (min) => { aq.classList.toggle("min", min); ax.setAttribute("aria-expanded", String(!min)); ax.innerHTML = min ? "+" : "&minus;"; };
   ax.addEventListener("click", () => fold(!aq.classList.contains("min")));
-  if (innerWidth < 900) fold(true);
+  fold(true); // starts folded so the scene is the first thing visitors see
   if (!S.bubbles) $('[data-act="bubbles"]').setAttribute("aria-pressed", "false");
   hd.addEventListener("pointerdown", (e) => { // the panel can be dragged by its title bar
     if (e.target.closest(".aq-x")) return;
