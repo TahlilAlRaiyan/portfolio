@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Page not found | Raiyan</title>
-  <meta name="description" content="This page does not exist. Go back to Raiyan's portfolio.">
+  <title>This page sank | Raiyan</title>
+  <meta name="description" content="This page does not exist. Stir the water, then head back to Raiyan's portfolio.">
   <meta name="theme-color" content="#0e1120">
   <link rel="icon" href="logo.png">
   <!-- Base path so styles and links still load on nested bad URLs. If your GitHub repo is NOT named "portfolio", change REPO below (not needed for a custom domain). -->
@@ -13,9 +13,12 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Instrument+Sans:wght@400;500;600&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="sink.css">
   <script src="mini.js" defer></script>
   <link rel="stylesheet" href="extras.css">
   <script src="extras.js" defer></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/matter-js/0.19.0/matter.min.js" defer></script>
+  <script src="sink.js" defer></script>
 </head>
 <body>
   <div class="grain" aria-hidden="true"></div>
@@ -33,17 +36,46 @@
     </nav>
   </header>
 
-  <main id="main" class="page nf">
-    <div class="wrap">
-      <p class="code" aria-hidden="true">404</p>
-      <h1>Page not found</h1>
-      <p class="intro">The page you're looking for doesn't exist or may have moved. Let's get you back on track.</p>
-      <div class="actions">
+  <main id="main" class="sink">
+    <canvas id="sea" aria-hidden="true"></canvas>
+
+    <div class="sink-copy">
+      <p class="sink-code" aria-hidden="true">Error 404</p>
+      <h1>This page sank</h1>
+      <p class="sink-sub">Most 404 pages are a dead end. Give the window a shake to stir the water, or fish a digit out and toss it back in.</p>
+      <p class="sink-hint">Grab anything.</p>
+      <div class="sink-actions">
         <a class="btn primary" href="index.html#home">Back to home</a>
         <a class="btn" href="index.html#projects">See projects</a>
         <a class="btn" href="blog.html">Read the learning log</a>
       </div>
     </div>
+
+    <aside class="aqua" id="aqua" aria-label="Aqua controls">
+      <div class="aq-h">
+        <span>AQUA CONTROLS</span>
+        <button class="aq-x" type="button" aria-expanded="true" aria-controls="aq-body" aria-label="Collapse controls">&minus;</button>
+      </div>
+      <div class="aq-b" id="aq-body">
+        <div class="aq-g">
+          <button type="button" data-act="wave">Send a wave</button>
+          <button type="button" data-act="shake">Shake window</button>
+          <button type="button" data-act="tilt" aria-pressed="false">Tilt mode</button>
+          <button type="button" data-act="toss">Toss a digit</button>
+          <button type="button" data-act="bubbles" aria-pressed="true">Bubbles</button>
+          <button type="button" data-act="reset">Reset</button>
+        </div>
+        <label for="level">Water level <output id="o-level">38%</output></label>
+        <input id="level" type="range" min="20" max="65" step="1" value="38">
+        <label for="grav">Gravity <output id="o-grav">1.0x</output></label>
+        <input id="grav" type="range" min="0.3" max="2" step="0.1" value="1">
+        <label for="wave">Wave intensity <output id="o-wave">1.0x</output></label>
+        <input id="wave" type="range" min="0" max="2" step="0.1" value="1">
+        <p class="aq-n">Drag a digit to throw it. Move or shake the browser window to make waves.</p>
+      </div>
+    </aside>
+
+    <button class="snd" id="snd" type="button" aria-pressed="false">Unmute the water</button>
   </main>
 
   <footer class="footer"><p>&copy; <span id="year">2026</span> Mohammad Tahlil Al-Raiyan</p></footer>
