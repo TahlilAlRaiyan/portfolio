@@ -1,9 +1,9 @@
 /* sink.css: styles for the "This page sank" 404 page. Loads after style.css. */
-.sink{position:relative;height:100vh;height:100svh;min-height:580px;overflow:hidden;color:#fff;
+.sink{position:relative;height:calc(100svh - 74px);min-height:560px;overflow:hidden;color:#fff;
   background:radial-gradient(120% 80% at 50% 0%,#1a2140 0%,#0e1120 58%,#080a16 100%)}
 #sea{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:default;z-index:1}
 
-.sink-copy{position:absolute;z-index:2;left:0;right:0;top:clamp(88px,15vh,150px);padding:0 20px;text-align:center;pointer-events:none}
+.sink-copy{position:absolute;z-index:2;left:0;right:0;top:clamp(28px,6vh,70px);padding:0 20px;text-align:center;pointer-events:none}
 .sink-code{margin:0 0 .5rem;font:600 .95rem/1 var(--body,"Instrument Sans",system-ui,sans-serif);color:#9ba3c4}
 .sink-copy h1{margin:0;font:800 clamp(2.4rem,5.5vw,4rem)/1.02 var(--display,"Bricolage Grotesque",system-ui,sans-serif);letter-spacing:-.02em}
 .sink-sub{max-width:36rem;margin:1rem auto 0;color:#9ba3c4;font-size:clamp(.95rem,1.4vw,1.08rem);line-height:1.55}
@@ -17,7 +17,7 @@
   border:1px solid rgba(255,255,255,.2);box-shadow:inset 0 1px 0 rgba(255,255,255,.3),0 14px 40px rgba(0,0,0,.35);
   backdrop-filter:blur(16px) saturate(1.5);-webkit-backdrop-filter:blur(16px) saturate(1.5);
   font:500 12px/1.3 var(--body,"Instrument Sans",system-ui,sans-serif)}
-.aq-h{display:flex;align-items:center;justify-content:space-between;font-weight:600;letter-spacing:.06em;color:#cfd6f5}
+.aq-h{cursor:grab;user-select:none;touch-action:none;display:flex;align-items:center;justify-content:space-between;font-weight:600;letter-spacing:.06em;color:#cfd6f5}
 .aq-x{width:26px;height:26px;border-radius:8px;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.08);color:#fff;cursor:pointer;font-size:16px;line-height:1}
 .aq-b{margin-top:10px}
 .aqua.min .aq-b{display:none}
@@ -51,3 +51,5 @@
 .snd[aria-pressed="true"]{border-color:#ffd37a}
 .snd:focus-visible{outline:2px solid #ffd37a;outline-offset:3px}
 @media (max-width:900px){.snd{left:auto;right:14px;bottom:74px;transform:none}}
+
+.sink:fullscreen{height:100vh}
