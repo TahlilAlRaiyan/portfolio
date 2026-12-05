@@ -2,6 +2,7 @@
 // Matter.js handles the rigid bodies (the 4, 0, 4 and two floating UI chips). The water is a
 // 1D spring height field, and buoyancy is applied by hand each tick from how deep a body sits.
 // Sound is synthesized with the Web Audio API, so there are no audio files.
+// A pull-string (like a lamp chain) switches the scene between the night sky and a 3D morning sky.
 (function () {
   "use strict";
   if (typeof Matter === "undefined") return; // CDN blocked: the text and links still work
@@ -20,6 +21,9 @@
   let acc = 0, last = 0, t = 0, px = null, py = null, ready = false;
   const sky = {}, pm = { x: 0, y: 0, tx: 0, ty: 0 }; // night sky + pointer parallax
   let tilt = 0, tt = 0, tiltOn = false;
+  let dayT = 0, day = 0, eDay = 0; // dayT: 0 night, 1 morning. day follows it slowly, eDay is the eased value used for drawing
+  const cord = { y: 0, v: 0, sx: 0, sv: 0, drag: false }; // pull-string: stretch, velocity, sideways sway
+  const mixn = (a, b, k) => a + (b - a) * k;
   let ac = null, nb = null, master = null, muted = true, lastSnd = 0;
 
   const sandH = () => Math.max(60, H * 0.1);
@@ -109,7 +113,7 @@
   function makeChip(kind, x, y, k) {
     const w = (kind === "pill" ? 176 : 190) * k, h = (kind === "pill" ? 46 : 112) * k;
     const b = Bodies.rectangle(x, y, w, h, { restitution: 0.3, friction: 0.2, frictionAir: 0.01, density: 0.0009, chamfer: { radius: kind === "pill" ? h / 2 - 1 : 12 } });
-    b.off = { x: 0, y: 0 }; b.half = h / 2; b.wet = false; b.chip = chip(kind, w, h); b.href = kind === "pill" ? "index.html#home" : "index.html#projects";
+    b.off = { x: 0, y: 0 }; b.half = h / 2; b.wet = false; b.chip = chip(kind, w, h); b.cw = w; b.chh = h; b.cr = kind === "pill" ? h / 2 : 14; b.href = kind === "pill" ? "index.html#home" : "index.html#projects";
     return b;
   }
 
@@ -197,11 +201,19 @@
     s.connect(f).connect(g).connect(master); s.start(tm, Math.random() * 1.4, 0.55);
   }
 
+  function tick() { // the little click of a lamp chain
+    if (muted || !ac) return;
+    const s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(), tm = ac.currentTime;
+    s.buffer = nb; f.type = "highpass"; f.frequency.value = 2200;
+    g.gain.setValueAtTime(0.7, tm); g.gain.exponentialRampToValueAtTime(0.001, tm + 0.06);
+    s.connect(f).connect(g).connect(master); s.start(tm, Math.random() * 1.4, 0.07);
+  }
+
   // ---- one physics tick ----
   function sim() {
     tilt += (tt - tilt) * 0.04;
     engine.gravity.y = S.g; engine.gravity.x = tilt * 0.5 * S.g;
-    stepWater();
+    stepWater(); stepCord();
     for (const b of things) {
       const sy = surf(b.position.x), bottom = b.position.y + b.half;
       const f = Math.min(1, Math.max(0, (bottom - sy) / (2 * b.half))); // 0 dry ... 1 fully under
@@ -301,9 +313,88 @@
     sky.clouds = Array.from({ length: 6 }, (_, i) => { const w = rnd(220, 420), h = rnd(80, 140), z = i < 3 ? rnd(0.2, 0.5) : rnd(0.6, 1); // first three sit behind the moon, the rest pass in front
       return { s: cloudSprite(w, h), x: rnd(-w, W), y: rnd(0.04, 0.34) * H, v: rnd(2, 6) * (0.6 + z), a: i < 3 ? rnd(0.45, 0.7) : rnd(0.3, 0.5), z }; });
     sky.shoot = null; sky.next = 4;
+    sky.sunR = R * 1.1; sky.sun = sunSprite(sky.sunR);
+    sky.dclouds = Array.from({ length: 7 }, (_, i) => { const w = rnd(260, 480), h = rnd(100, 170), z = i < 3 ? rnd(0.2, 0.5) : rnd(0.6, 1);
+      return { s: dayCloudSprite(w, h), x: rnd(-w, W), y: rnd(0.04, 0.34) * H, v: rnd(3, 8) * (0.6 + z), a: i < 3 ? 0.85 : 0.96, z }; });
+    sky.birds = Array.from({ length: 4 }, () => ({ x: rnd(0, W), y: rnd(0.1, 0.36) * H, v: rnd(22, 34), s: rnd(7, 12), ph: rnd(0, 6) }));
   }
+  // ---- morning sky: a shaded 3D sun, puffy lit clouds and a few birds ----
+  function sunSprite(R) {
+    const G = R * 4, box = Math.ceil(G * 2), L = layer(box, box), x = L.x, cx = box / 2, cy = box / 2;
+    let g = x.createRadialGradient(cx, cy, R * 0.7, cx, cy, G); // warm halo
+    g.addColorStop(0, "rgba(255,236,160,.55)"); g.addColorStop(0.3, "rgba(255,214,120,.22)"); g.addColorStop(1, "rgba(255,214,120,0)");
+    x.fillStyle = g; x.fillRect(0, 0, box, box);
+    x.save(); x.beginPath(); x.arc(cx, cy, R, 0, 7); x.clip();
+    g = x.createRadialGradient(cx - R * 0.35, cy - R * 0.35, R * 0.05, cx, cy, R * 1.05); // sphere shading
+    g.addColorStop(0, "#fffef0"); g.addColorStop(0.35, "#ffeb8a"); g.addColorStop(0.75, "#ffc233"); g.addColorStop(1, "#f58a1f");
+    x.fillStyle = g; x.fillRect(cx - R, cy - R, R * 2, R * 2);
+    [[0.3, 0.2, 0.3], [-0.2, 0.45, 0.22], [0.1, -0.4, 0.18]].forEach((m) => { // soft warm patches on the surface
+      const gg = x.createRadialGradient(cx + m[0] * R, cy + m[1] * R, 0, cx + m[0] * R, cy + m[1] * R, m[2] * R);
+      gg.addColorStop(0, "rgba(255,150,40,.22)"); gg.addColorStop(1, "rgba(255,150,40,0)"); x.fillStyle = gg; x.fillRect(cx - R, cy - R, R * 2, R * 2);
+    });
+    g = x.createRadialGradient(cx - R * 0.4, cy - R * 0.4, R * 0.7, cx - R * 0.4, cy - R * 0.4, R * 1.7); // far edge turns a deeper orange, which gives volume
+    g.addColorStop(0, "rgba(220,90,10,0)"); g.addColorStop(1, "rgba(220,90,10,.4)"); x.fillStyle = g; x.fillRect(cx - R, cy - R, R * 2, R * 2);
+    x.restore();
+    return { c: L.c, box };
+  }
+  function dayCloudSprite(w, h) {
+    const pad = 30, L = layer(w + pad * 2, h + pad * 2), x = L.x, n = 9;
+    const puffs = Array.from({ length: n }, (_, i) => { const k = Math.sin((Math.PI * i) / (n - 1)); return { px: pad + w * (0.1 + 0.8 * i / (n - 1)), py: pad + h * (0.7 - 0.34 * k) + rnd(-4, 4), pr: h * (0.3 + 0.27 * k) * rnd(0.85, 1.1) }; });
+    puffs.forEach((p) => { // every puff is a little sphere lit from the sun in the upper right
+      const g = x.createRadialGradient(p.px + p.pr * 0.3, p.py - p.pr * 0.4, p.pr * 0.05, p.px, p.py, p.pr);
+      g.addColorStop(0, "#ffffff"); g.addColorStop(0.65, "#f1f6ff"); g.addColorStop(0.93, "#cfdff5"); g.addColorStop(1, "rgba(207,223,245,0)");
+      x.fillStyle = g; x.beginPath(); x.arc(p.px, p.py, p.pr, 0, 7); x.fill();
+    });
+    x.globalCompositeOperation = "source-atop"; // flat blue-grey underside, only where the cloud is
+    const sg = x.createLinearGradient(0, pad + h * 0.35, 0, pad + h * 0.95); sg.addColorStop(0, "rgba(140,170,220,0)"); sg.addColorStop(1, "rgba(120,150,208,.55)");
+    x.fillStyle = sg; x.fillRect(0, 0, w + pad * 2, h + pad * 2); x.globalCompositeOperation = "source-over";
+    return { c: L.c, w: w + pad * 2, h: h + pad * 2 };
+  }
+  function drawDay(dt, bl) {
+    const e = eDay, k = Math.min(0.98, bl / H), R = sky.sunR;
+    ctx.save(); ctx.globalAlpha = e;
+    const sg = ctx.createLinearGradient(0, 0, 0, H); // blue sky, paler at the horizon, then bright water-blue underneath
+    sg.addColorStop(0, "#2a6bd0"); sg.addColorStop(k * 0.55, "#62aaf0"); sg.addColorStop(k, "#c4e8fb"); sg.addColorStop(1, "#8ccbe8");
+    ctx.fillStyle = sg; ctx.fillRect(0, 0, W, H); ctx.restore();
+    const gl = Math.sin(Math.PI * e); // sunrise colours while the change is happening
+    if (gl > 0.02) {
+      const rg = ctx.createRadialGradient(sky.mx, bl, 0, sky.mx, bl, W * 0.7);
+      rg.addColorStop(0, "rgba(255,170,90," + (0.5 * gl).toFixed(3) + ")"); rg.addColorStop(0.5, "rgba(255,120,130," + (0.18 * gl).toFixed(3) + ")"); rg.addColorStop(1, "rgba(255,120,130,0)");
+      ctx.fillStyle = rg; ctx.fillRect(0, 0, W, bl);
+    }
+    sky.dclouds.forEach((c) => { if (!calm) { c.x += (c.v * dt) / 1000; if (c.x > W + 20) c.x = -c.s.w; } });
+    const cdraw = (c) => { ctx.globalAlpha = c.a * e; ctx.drawImage(c.s.c, c.x + pm.x * c.z * 26, c.y + pm.y * c.z * 10, c.s.w, c.s.h); ctx.globalAlpha = 1; };
+    sky.dclouds.filter((c) => c.z < 0.55).forEach(cdraw); // back clouds
+    const sx = sky.mx + pm.x * 10, sy = mixn(bl + R * 2.4, sky.my, e) + pm.y * 5, s = sky.sun;
+    ctx.save(); ctx.beginPath(); ctx.rect(0, 0, W, bl); ctx.clip(); // the sun rises out of the water line
+    ctx.globalAlpha = e;
+    ctx.globalCompositeOperation = "lighter"; ctx.save(); ctx.translate(sx, sy);
+    const rr2 = ctx.createLinearGradient(R * 1.1, 0, R * 4.6, 0); rr2.addColorStop(0, "rgba(255,238,175,.17)"); rr2.addColorStop(1, "rgba(255,238,175,0)");
+    ctx.fillStyle = rr2;
+    for (let i = 0; i < 14; i++) { // slowly turning rays
+      ctx.save(); ctx.rotate((calm ? 0 : t * 0.05) + (i * Math.PI * 2) / 14); const len = R * (3.4 + (i % 2) * 1.2);
+      ctx.beginPath(); ctx.moveTo(R * 1.1, -R * 0.08); ctx.lineTo(len, 0); ctx.lineTo(R * 1.1, R * 0.08); ctx.fill(); ctx.restore();
+    }
+    ctx.restore(); ctx.globalCompositeOperation = "source-over";
+    ctx.drawImage(s.c, sx - s.box / 2, sy - s.box / 2, s.box, s.box);
+    ctx.restore();
+    sky.dclouds.filter((c) => c.z >= 0.55).forEach(cdraw); // front clouds drift across the sun
+    if (e > 0.05) { // birds
+      ctx.strokeStyle = "rgba(30,50,90," + (0.6 * e).toFixed(2) + ")"; ctx.lineWidth = 1.6; ctx.lineCap = "round";
+      sky.birds.forEach((b) => {
+        if (!calm) { b.x += (b.v * dt) / 1000; if (b.x > W + 20) b.x = -20; }
+        const w = calm ? 0.2 : Math.sin(t * 6 + b.ph) * 0.45, y = b.y + (calm ? 0 : Math.sin(t * 0.8 + b.ph) * 6);
+        ctx.beginPath(); ctx.moveTo(b.x - b.s, y + w * b.s); ctx.quadraticCurveTo(b.x - b.s * 0.45, y - b.s * 0.45 + w * b.s * 0.5, b.x, y);
+        ctx.quadraticCurveTo(b.x + b.s * 0.45, y - b.s * 0.45 + w * b.s * 0.5, b.x + b.s, y + w * b.s); ctx.stroke();
+      });
+    }
+  }
+
   function drawSky(dt, bl) {
     pm.x += (pm.tx - pm.x) * 0.05; pm.y += (pm.ty - pm.y) * 0.05;
+    if (eDay > 0.003) drawDay(dt, bl);
+    const na = 1 - eDay; if (na < 0.003) return; // fully morning: no night sky to draw
+    ctx.save(); ctx.globalAlpha = na;
     const hg = ctx.createLinearGradient(0, 0, 0, bl); hg.addColorStop(0, "rgba(20,30,80,0)"); hg.addColorStop(1, "rgba(70,100,185,.24)"); // glow near the horizon
     ctx.fillStyle = hg; ctx.fillRect(0, 0, W, bl);
     for (const s of sky.stars) {
@@ -323,24 +414,50 @@
         if (sh.life > 0.9) { sky.shoot = null; sky.next = t + rnd(8, 15); }
       }
     }
-    const mdraw = (c) => { ctx.globalAlpha = c.a; ctx.drawImage(c.s.c, c.x + pm.x * c.z * 26, c.y + pm.y * c.z * 10, c.s.w, c.s.h); ctx.globalAlpha = 1; };
+    const mdraw = (c) => { ctx.globalAlpha = c.a * na; ctx.drawImage(c.s.c, c.x + pm.x * c.z * 26, c.y + pm.y * c.z * 10, c.s.w, c.s.h); ctx.globalAlpha = na; };
     sky.clouds.forEach((c) => { if (!calm) { c.x += (c.v * dt) / 1000; if (c.x > W + 20) c.x = -c.s.w; } });
     sky.clouds.filter((c) => c.z < 0.55).forEach(mdraw); // back clouds
-    const m = sky.moon, pulse = calm ? 1 : 0.94 + 0.06 * Math.sin(t * 0.8);
-    ctx.globalAlpha = pulse; ctx.drawImage(m.c, sky.mx + pm.x * 10 - m.box / 2, sky.my + pm.y * 5 - m.box / 2, m.box, m.box); ctx.globalAlpha = 1;
+    const m = sky.moon, pulse = calm ? 1 : 0.94 + 0.06 * Math.sin(t * 0.8), my = sky.my + eDay * (bl - sky.my + sky.R * 3.2); // the moon sinks into the water line as morning comes
+    ctx.save(); ctx.beginPath(); ctx.rect(0, 0, W, bl); ctx.clip();
+    ctx.globalAlpha = pulse * na; ctx.drawImage(m.c, sky.mx + pm.x * 10 - m.box / 2, my + pm.y * 5 - m.box / 2, m.box, m.box);
+    ctx.restore();
     sky.clouds.filter((c) => c.z >= 0.55).forEach(mdraw); // front clouds drift across the moon
+    ctx.restore();
+  }
+
+  // ---- the pull-string: a beaded lamp chain hanging from the top of the scene ----
+  function stepCord() {
+    if (!cord.drag) { cord.v += -0.12 * cord.y - 0.1 * cord.v; cord.y = Math.max(-16, cord.y + cord.v); }
+    if (calm) { cord.sx = 0; return; }
+    cord.sv += -0.02 * cord.sx - 0.03 * cord.sv + Math.sin(t * 1.3) * 0.004; cord.sx += cord.sv;
+  }
+  function drawCord() {
+    const cx = W < 700 ? W - 26 : W - 56, len = Math.max(80, Math.min(130, H * 0.16)) + cord.y, bx = cx + cord.sx, by = 9 + len;
+    const cg = ctx.createLinearGradient(cx - 12, 0, cx + 12, 0); cg.addColorStop(0, "#4d5578"); cg.addColorStop(0.5, "#cdd4ee"); cg.addColorStop(1, "#4d5578");
+    ctx.fillStyle = cg; ctx.beginPath(); ctx.moveTo(cx - 12, 0); ctx.lineTo(cx + 12, 0); ctx.lineTo(cx + 8, 9); ctx.lineTo(cx - 8, 9); ctx.closePath(); ctx.fill(); // ceiling cap
+    ctx.beginPath(); ctx.moveTo(cx, 9); ctx.quadraticCurveTo(cx, 9 + len / 2, bx, by); ctx.strokeStyle = "rgba(70,50,20,.55)"; ctx.lineWidth = 1; ctx.stroke();
+    const n = Math.max(2, Math.floor(len / 7));
+    for (let i = 0; i < n; i++) { // beads
+      const u = (i + 0.5) / n, x = cx + cord.sx * u * u, y = 9 + len * u;
+      ctx.fillStyle = "#d8bf84"; ctx.beginPath(); ctx.arc(x, y, 2.4, 0, 7); ctx.fill(); ctx.strokeStyle = "rgba(60,40,10,.45)"; ctx.lineWidth = 0.8; ctx.stroke();
+      ctx.fillStyle = "rgba(255,255,255,.75)"; ctx.beginPath(); ctx.arc(x - 0.7, y - 0.7, 0.9, 0, 7); ctx.fill();
+    }
+    ctx.fillStyle = "#b99443"; ctx.fillRect(bx - 2.5, by - 3, 5, 7); // connector
+    const g = ctx.createRadialGradient(bx - 3.5, by + 5, 1, bx, by + 9, 12); g.addColorStop(0, "#fff4cf"); g.addColorStop(0.5, "#e2b546"); g.addColorStop(1, "#8a6118");
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(bx, by + 9, 11, 0, 7); ctx.fill(); ctx.strokeStyle = "rgba(60,40,10,.4)"; ctx.lineWidth = 1; ctx.stroke();
+    if (pull) pull.style.transform = "translate(" + (bx - 22).toFixed(1) + "px," + (by + 9 - 22).toFixed(1) + "px)"; // the real button follows the ball
   }
 
   function draw(dt) {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
     const bl = base(), sh = sandH();
-    drawSky(dt, bl);
+    drawSky(dt, bl); drawCord();
     const sg = ctx.createLinearGradient(0, H - sh, 0, H); sg.addColorStop(0, "#cdb98d"); sg.addColorStop(1, "#85734f"); // sand sits behind everything
     ctx.fillStyle = sg; ctx.fillRect(0, H - sh + 10, W, sh);
     rocks.forEach(rock); weeds.forEach(weed); drawCrab(dt); fish.forEach((f) => drawFish(f, dt));
     for (const b of things) {
       ctx.save(); ctx.translate(b.position.x, b.position.y); ctx.rotate(b.angle);
-      if (b.chip) ctx.drawImage(b.chip.c, -b.chip.w / 2, -b.chip.h / 2, b.chip.w, b.chip.h);
+      if (b.chip) { if (eDay > 0.01) { rr(ctx, b.cw, b.chh, b.cr); ctx.fillStyle = "rgba(16,44,104," + (0.5 * eDay).toFixed(2) + ")"; ctx.fill(); } /* darker glass so the white text reads on the pale sky */ ctx.drawImage(b.chip.c, -b.chip.w / 2, -b.chip.h / 2, b.chip.w, b.chip.h); }
       else { const s = sprites[b.ch]; ctx.drawImage(s.c, b.off.x - s.box / 2 + s.ox, b.off.y - s.box / 2 + s.oy, s.box, s.box); }
       ctx.restore();
     }
@@ -348,8 +465,10 @@
     ctx.beginPath(); ctx.moveTo(0, H);
     for (let i = 0; i < COLS; i++) ctx.lineTo((i / (COLS - 1)) * W, bl + hgt[i]);
     ctx.lineTo(W, H); ctx.closePath();
-    const g = ctx.createLinearGradient(0, bl - 20, 0, H);
-    g.addColorStop(0, "rgba(120,225,228,.3)"); g.addColorStop(0.45, "rgba(22,120,128,.42)"); g.addColorStop(1, "rgba(4,56,76,.58)");
+    const g = ctx.createLinearGradient(0, bl - 20, 0, H), E = eDay, L = (p, q) => mixn(p, q, E).toFixed(2); // the water turns brighter in daylight
+    g.addColorStop(0, "rgba(" + L(120, 160) + "," + L(225, 245) + "," + L(228, 245) + "," + L(0.3, 0.32) + ")");
+    g.addColorStop(0.45, "rgba(" + L(22, 40) + "," + L(120, 175) + "," + L(128, 195) + "," + L(0.42, 0.4) + ")");
+    g.addColorStop(1, "rgba(" + L(4, 12) + "," + L(56, 100) + "," + L(76, 140) + "," + L(0.58, 0.5) + ")");
     ctx.fillStyle = g; ctx.fill();
     ctx.beginPath();
     for (let i = 0; i < COLS; i++) { const x = (i / (COLS - 1)) * W, y = bl + hgt[i]; i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }
@@ -357,17 +476,19 @@
     ctx.globalCompositeOperation = "lighter"; // light rays from the surface
     for (let k = 0; k < 5; k++) {
       const x0 = W * (0.08 + 0.2 * k) + Math.sin(t * 0.3 + k) * 30, rg = ctx.createLinearGradient(0, bl, 0, H);
-      rg.addColorStop(0, "rgba(190,255,250,.09)"); rg.addColorStop(1, "rgba(190,255,250,0)");
+      rg.addColorStop(0, "rgba(190,255,250," + (0.09 + 0.08 * eDay).toFixed(3) + ")"); rg.addColorStop(1, "rgba(190,255,250,0)");
       ctx.fillStyle = rg; ctx.beginPath(); ctx.moveTo(x0, bl); ctx.lineTo(x0 + 50, bl); ctx.lineTo(x0 + 170, H); ctx.lineTo(x0 + 20, H); ctx.fill();
     }
     if (!calm) for (let k = 0; k < 3; k++) { // slow caustic lines
       ctx.beginPath();
       for (let x = 0; x <= W; x += 24) { const y = bl + 40 + k * 55 + Math.sin(x * 0.012 + t * 0.9 + k * 2) * 10; x ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }
-      ctx.strokeStyle = "rgba(200,245,255,.07)"; ctx.lineWidth = 3; ctx.stroke();
+      ctx.strokeStyle = "rgba(200,245,255," + (0.07 + 0.06 * eDay).toFixed(3) + ")"; ctx.lineWidth = 3; ctx.stroke();
     }
-    for (let i = 0; i < 14; i++) { // the moon's reflection shimmers on the surface
+    for (let i = 0; i < 14; i++) { // the moon (or sun) reflection shimmers on the surface
       const y = bl + 8 + i * 15 + hgt[Math.round(((sky.mx) / W) * (COLS - 1))] * 0.3, w = (34 + i * 7) * (1 + (calm ? 0 : Math.sin(t * 2 + i) * 0.25));
-      ctx.fillStyle = "rgba(255,248,215," + (0.2 - i * 0.013).toFixed(3) + ")"; ctx.fillRect(sky.mx + pm.x * 10 - w / 2, y, w, 3);
+      const rx = sky.mx + pm.x * 10 - w / 2;
+      ctx.fillStyle = "rgba(255,248,215," + ((0.2 - i * 0.013) * (1 - eDay)).toFixed(3) + ")"; ctx.fillRect(rx, y, w, 3);
+      if (eDay > 0.01) { ctx.fillStyle = "rgba(255,244,205," + ((0.34 - i * 0.021) * eDay).toFixed(3) + ")"; ctx.fillRect(rx, y, w, 3); } // sun glitter by day
     }
     ctx.globalCompositeOperation = "source-over";
     for (let i = bubs.length - 1; i >= 0; i--) {
@@ -387,6 +508,8 @@
     if (px !== null && (sx !== px || sy !== py)) slosh(sx - px, sy - py);
     px = sx; py = sy;
     while (acc >= STEP) { sim(); acc -= STEP; }
+    day = calm ? dayT : day + Math.sign(dayT - day) * Math.min(Math.abs(dayT - day), dt / 1600); // about 1.6 s from night to morning
+    eDay = day * day * (3 - 2 * day);
     draw(dt);
   }
 
@@ -449,6 +572,32 @@
     const mv = (ev) => { aq.style.left = Math.max(0, Math.min(pr.width - r.width, ev.clientX - ox - pr.left)) + "px"; aq.style.top = Math.max(0, Math.min(pr.height - 40, ev.clientY - oy - pr.top)) + "px"; };
     hd.addEventListener("pointermove", mv); hd.addEventListener("pointerup", () => hd.removeEventListener("pointermove", mv), { once: true });
   });
+
+  // ---- the pull-string button: drag it down and let go, or tap it, or press Enter / Space ----
+  const pull = $("#pull");
+  function toggleDay() {
+    dayT = dayT ? 0 : 1;
+    main.classList.toggle("day", dayT === 1); main.classList.add("used");
+    pull.setAttribute("aria-pressed", String(dayT === 1));
+    cord.sv += rnd(-2, 2); tick();
+  }
+  if (pull) {
+    pull.hidden = false;
+    let start = null, moved = false, swallow = false;
+    pull.addEventListener("pointerdown", (e) => { e.preventDefault(); pull.setPointerCapture(e.pointerId); start = e.clientY; moved = false; cord.drag = true; });
+    pull.addEventListener("pointermove", (e) => {
+      if (start === null) return;
+      const dy = Math.max(0, e.clientY - start); if (dy > 5) moved = true;
+      cord.y = Math.min(120, dy < 70 ? dy : 70 + (dy - 70) * 0.35); cord.v = 0; // stretches, then gets harder to pull
+    });
+    pull.addEventListener("pointerup", () => {
+      if (start === null) return;
+      const far = cord.y > 36; start = null; cord.drag = false;
+      if (moved) { swallow = true; setTimeout(() => { swallow = false; }, 60); if (far) toggleDay(); }
+    });
+    pull.addEventListener("pointercancel", () => { start = null; cord.drag = false; });
+    pull.addEventListener("click", () => { if (swallow) { swallow = false; return; } cord.v = 7; toggleDay(); }); // tap or keyboard: a quick tug
+  }
 
   // ---- sizing: the scene fills whatever is left under the header ----
   function fit() { main.style.height = (document.fullscreenElement ? innerHeight : Math.max(560, innerHeight - main.offsetTop)) + "px"; }

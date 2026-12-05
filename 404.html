@@ -42,7 +42,7 @@
     <div class="sink-copy">
       <p class="sink-code" aria-hidden="true">Error 404</p>
       <h1>This page sank</h1>
-      <p class="sink-sub">Most 404 pages are a dead end. Give the window a shake to stir the water, or fish a digit out and toss it back in.</p>
+      <p class="sink-sub">Most 404 pages are a dead end. Give the window a shake to stir the water, fish a digit out and toss it back in, or pull the string to change the time of day.</p>
       <p class="sink-hint">Grab anything.</p>
       <div class="sink-actions">
         <a class="btn primary" href="index.html#home">Back to home</a>
@@ -78,6 +78,9 @@
     </aside>
 
     <button class="snd" id="snd" type="button" aria-pressed="false">Unmute the water</button>
+
+    <!-- Lamp pull-string. sink.js draws the chain and moves this button onto the ball; it stays hidden if the script cannot run. -->
+    <button class="pull" id="pull" type="button" aria-pressed="false" aria-label="Pull the string to switch between night and morning" hidden><span class="pull-tip" aria-hidden="true">Pull the string</span></button>
   </main>
 
   <footer class="footer"><p>&copy; <span id="year">2026</span> Mohammad Tahlil Al-Raiyan</p></footer>

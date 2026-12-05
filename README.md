@@ -21,6 +21,7 @@ My personal portfolio website. It shows my projects, resume and a small learning
 - A live Dhaka clock in the header
 - Cards with a spotlight and a small tilt effect on hover
 - A custom cursor on desktop
+- A lamp-style pull string on the 404 page: pull it and the night turns into a morning with a 3D sun, blue sky, puffy clouds and birds, pull it again and the night comes back
 - A 404 page with real water physics: the digits float and bob on waves, you can grab and throw them, and moving the browser window sloshes the water
 - A mobile menu, and reduced motion support for people who turn animations off
 
@@ -68,6 +69,7 @@ The 404 page is a canvas scene. Matter.js (loaded from cdnjs) handles the digits
 
 - Drag a digit to throw it. Moving or shaking the browser window makes waves (this won't work if the window is maximized, so use the Shake window button instead)
 - The Aqua Controls panel has sliders for water level, gravity and wave intensity, plus buttons for a wave, tilt mode, tossing a digit and bubbles
+- The beaded pull string at the top right switches between night and morning. Drag it down and let go, tap it, or focus it and press Enter or Space. The day sky is drawn in `drawDay()` in `sink.js` and the night sky in `drawSky()`
 - Water sounds are generated in the browser and start muted, so visitors turn them on with the button at the bottom
 - Reduced motion is respected, and if Matter.js fails to load, the text and links still work
 

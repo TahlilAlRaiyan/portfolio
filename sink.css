@@ -53,3 +53,27 @@
 @media (max-width:900px){.snd{left:auto;right:14px;bottom:74px;transform:none}}
 
 .sink:fullscreen{height:100vh}
+
+/* ---------- pull-string: switches the scene between night and morning ---------- */
+.pull{position:absolute;z-index:4;left:0;top:0;width:44px;height:44px;padding:0;border:0;border-radius:50%;background:transparent;
+  cursor:grab;touch-action:none;will-change:transform}
+.pull:active{cursor:grabbing}
+.pull:focus-visible{outline:2px solid #ffd37a;outline-offset:2px}
+.pull[hidden]{display:none}
+.pull-tip{position:absolute;right:calc(100% + 2px);top:50%;transform:translateY(-50%);padding:.4rem .8rem;border-radius:99px;pointer-events:none;white-space:nowrap;
+  font:600 .8rem/1 var(--body,"Instrument Sans",system-ui,sans-serif);color:#fff;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.28);
+  backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);transition:opacity .5s}
+.sink.used .pull-tip{opacity:0}
+@media (max-width:700px){.pull-tip{display:none}}
+
+/* morning: darker, softer text colours for the pale sky and a darker glass panel */
+.sink-code,.sink-copy h1,.sink-sub,.sink-hint{transition:color .9s ease,text-shadow .9s ease,background-color .9s ease}
+.sink.day .sink-code{color:#e6f3ff}
+.sink.day .sink-copy h1{text-shadow:0 2px 18px rgba(8,40,110,.45)}
+.sink.day .sink-sub{color:#f4faff;text-shadow:0 1px 10px rgba(8,40,110,.55)}
+.sink.day .sink-hint{background:rgba(10,40,100,.28);border-color:rgba(255,255,255,.4)}
+.sink.day .pull-tip{background:rgba(10,40,100,.35)}
+.sink.day .aqua{background:linear-gradient(160deg,rgba(18,48,110,.55),rgba(18,48,110,.36))}
+.sink.day .aqua label{color:#d3e2ff}
+.sink.day .aq-n{color:#c8d8f5}
+.sink.day .snd{background:linear-gradient(160deg,rgba(18,48,110,.5),rgba(18,48,110,.3))}
